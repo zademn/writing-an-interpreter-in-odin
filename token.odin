@@ -1,0 +1,45 @@
+package main
+
+// Using string because it's easier to debug, practically you would use an int or a byte
+TokenType :: distinct string
+
+Token :: struct{
+    type: TokenType,
+    literal: string
+}
+
+lookup_identifier::proc(s: string) -> TokenType{
+    switch s{
+        case "fn": return FUNCTION
+        case "let": return LET
+        case:
+            return IDENT
+    }
+}
+
+
+
+// Identifiers + literals
+ILLEGAL :: "ILLEGAL"
+EOF :: "EOF"
+
+// Identifiers + literals
+IDENT :: "IDENT" // add, foobar, x, y, ...
+INT :: "INT" // 1343456
+
+// Operators
+ASSIGN :: "="
+PLUS :: "+"
+
+// Delimiters
+COMMA :: ","
+SEMICOLON :: ";"
+LPAREN :: "("
+RPAREN :: ")"
+LBRACE :: "{"
+RBRACE :: "}"
+
+// Keywords
+FUNCTION :: "FUNCTION"
+LET :: "LET"
+
