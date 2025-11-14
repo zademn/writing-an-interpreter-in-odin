@@ -5,7 +5,6 @@ import "core:os"
 import "core:strings"
 
 main :: proc() {
-
 	// # Read from file and parse
 	// data, ok := os.read_entire_file("example.monkey")
 	// if !ok{
@@ -28,7 +27,7 @@ main :: proc() {
 	// }
 
 	// # REPL
-	// repl_start(os.stdin, os.stdout)
+	repl_start(os.stdin, os.stdout)
 	// for {
 
 	//     buf: [256]byte
@@ -41,20 +40,4 @@ main :: proc() {
 	//     str := string(buf[:n])
 	//     fmt.println("Outputted text:", str)
 	// }
-
-	// #Parser
-
-
-	// data, ok := os.read_entire_file("example_parse.monkey")
-	// if !ok {
-	// 	fmt.println("Error reading file")
-	// 	return
-	// }
-	// content := string(data)
-	// fmt.printf("%s", content)
-
-	// lexer := new_lexer(input = content)
-	// parser := new_parser(&lexer)
-	// program := parse_program(&parser)
-	// fmt.printfln("%v", program)
 }

@@ -24,7 +24,6 @@ test_lexer :: proc(t: ^testing.T) {
 
 	lexer := m.new_lexer(input = content)
 
-	fmt.println(lexer)
 	expected_tokens := []m.Token {
 		m.Token{m.LET, "let"},
 		m.Token{m.IDENT, "five"},
@@ -98,8 +97,6 @@ test_lexer :: proc(t: ^testing.T) {
 	}
 	for e_tok in expected_tokens {
 		tok := m.lexer_next_token(&lexer)
-		fmt.println("tok   :", tok)
-		fmt.println("e_tok :", e_tok)
-		assert(tok == e_tok)
+		testing.expect_value(t, tok, e_tok)
 	}
 }
