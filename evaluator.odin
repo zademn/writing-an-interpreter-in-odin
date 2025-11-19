@@ -13,21 +13,21 @@ FALSE :: Boolean {
 
 // Eval functions
 
-eval :: proc(node: Node) -> Object {
+eval :: proc(node: Node, env: ^Environment) -> Object {
 	switch &n in node.variant {
 	case Program:
-		return eval_program(&n)
+		return eval_program(&n, env)
 	case Statement:
 		switch stmt in n.variant {
 		case ExpressionStatement:
-			return eval(Node{stmt.expression})
+			return eval(Node{stmt.expression}, env)
 		case LetStatement:
-			val := eval(Node{stmt.value})
+			val := eval(Node{stmt.value}, env)
 			if v, ok := val.variant.(Error); ok {
 				return Object{variant = v}
 			}
 		case ReturnStatement:
-			val := new_clone(eval(Node{stmt.return_value}))
+			val := new_clone(eval(Node{stmt.return_value}, env))
 			if v, ok := val.variant.(Error); ok {
 				defer free(val)
 				return Object{variant = v}
@@ -35,7 +35,7 @@ eval :: proc(node: Node) -> Object {
 			return Object{variant = ReturnValue{value = val}}
 		}
 	case BlockStatement:
-		return eval_block_statement(&n)
+		return eval_block_statement(&n, env)
 	case Expression:
 		#partial switch expr in n.variant {
 		case IntegerLiteral:
@@ -43,23 +43,23 @@ eval :: proc(node: Node) -> Object {
 		case BooleanLiteral:
 			return Object{variant = TRUE if expr.value else FALSE}
 		case PrefixExpression:
-			right := eval(Node{expr.right^})
+			right := eval(Node{expr.right^}, env)
 			if v, ok := right.variant.(Error); ok {
 				return Object{variant = v}
 			}
 			return eval_prefix_expression(expr.operator, &right)
 		case InfixExpression:
-			left := eval(Node{expr.left^})
+			left := eval(Node{expr.left^}, env)
 			if v, ok := left.variant.(Error); ok {
 				return Object{variant = v}
 			}
-			right := eval(Node{expr.right^})
+			right := eval(Node{expr.right^}, env)
 			if v, ok := right.variant.(Error); ok {
 				return Object{variant = v}
 			}
 			return eval_infix_expression(expr.operator, &left, &right)
 		case IfExpression:
-			return eval_if_expression(expr)
+			return eval_if_expression(expr, env)
 
 		}
 
@@ -67,10 +67,10 @@ eval :: proc(node: Node) -> Object {
 	return Object{variant = Empty{}}
 }
 
-eval_program :: proc(program: ^Program) -> Object {
+eval_program :: proc(program: ^Program, env: ^Environment) -> Object {
 	res: Object
 	for stmt in program.statements {
-		res = eval(Node{stmt})
+		res = eval(Node{stmt}, env)
 		#partial switch v in res.variant {
 		case ReturnValue:
 			ret := v.value
@@ -84,10 +84,10 @@ eval_program :: proc(program: ^Program) -> Object {
 	return res
 }
 
-eval_block_statement :: proc(block: ^BlockStatement) -> Object {
+eval_block_statement :: proc(block: ^BlockStatement, env: ^Environment) -> Object {
 	res: Object
 	for stmt in block.statements {
-		res = eval(Node{stmt})
+		res = eval(Node{stmt}, env)
 		// Don't unwrap to pass the result above. Only eval_program unraps.
 		#partial switch v in res.variant {
 		case ReturnValue, Error:
@@ -206,14 +206,14 @@ is_truthy :: proc(obj: Object) -> bool {
 }
 
 eval_if_expression :: proc(expr: IfExpression) -> Object {
-	condition := eval(Node{expr.condition^})
+	condition := eval(Node{expr.condition^}, env)
 	if v, ok := condition.variant.(Error); ok {
 		return Object{variant = v}
 	}
 	if is_truthy(condition) {
-		return eval(Node{expr.consequence^})
+		return eval(Node{expr.consequence^}, env)
 	} else if expr.alternative != nil {
-		return eval(Node{expr.alternative^})
+		return eval(Node{expr.alternative^}, env)
 	} else {
 		return Object{variant = NULL}
 	}
