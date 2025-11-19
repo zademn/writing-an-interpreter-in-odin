@@ -381,22 +381,3 @@ test_call_parsing :: proc(t: ^testing.T) {
 	check_infix(int, m.IntegerLiteral, t, expr.args[1], 2, m.InfixOp.PRODUCT, 3)
 	check_infix(int, m.IntegerLiteral, t, expr.args[2], 4, m.InfixOp.PLUS, 5)
 }
-
-
-@(test)
-test_clutter :: proc(t: ^testing.T) {
-	buf1: [dynamic]u8
-	append_elem_string(&buf1, "abc")
-	buf2 := "dec"
-	s1 := string(buf1[:])
-	s2 := string(buf2[:])
-	defer delete(s1)
-	// delete(buf1)
-	// delete(s2)
-	s3 := fmt.tprintf("{} {}", s1, s2)
-	log.info(s1, s2)
-	log.info(s3)
-
-	arr_str := [2]string{s1, s2}
-	log.info(arr_str)
-}

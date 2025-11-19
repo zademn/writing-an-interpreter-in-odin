@@ -15,9 +15,9 @@ lookup_identifier :: proc(s: string) -> TokenType {
 	case "let":
 		return LET
 	case "true":
-		return TRUE
+		return TRUE_T
 	case "false":
-		return FALSE
+		return FALSE_T
 	case "if":
 		return IF
 	case "else":
@@ -49,8 +49,8 @@ RBRACE :: "}"
 // Keywords
 FUNCTION :: "FUNCTION"
 LET :: "LET"
-TRUE :: "TRUE"
-FALSE :: "FALSE"
+TRUE_T :: "TRUE"
+FALSE_T :: "FALSE"
 IF :: "IF"
 ELSE :: "ELSE"
 RETURN :: "RETURN"

@@ -13,7 +13,7 @@ Expression :: struct {
 		IfExpression,
 		FunctionLiteral,
 		CallExpression,
-		Error,
+		ErrorExpr,
 	},
 }
 
@@ -33,7 +33,7 @@ expression_to_string :: proc(expr: ^Expression) -> string {
 		return to_string(&v)
 	case FunctionLiteral:
 		return to_string(&v)
-	case Error:
+	case ErrorExpr:
 		return to_string(&v)
 	case CallExpression:
 		return to_string(&v)
@@ -43,10 +43,10 @@ expression_to_string :: proc(expr: ^Expression) -> string {
 	return ""
 }
 
-Error :: struct {
+ErrorExpr :: struct {
 	message: string,
 }
-error_to_string :: proc(e: ^Error) -> string {
+error_to_string :: proc(e: ^ErrorExpr) -> string {
 	return e.message
 }
 BooleanLiteral :: struct {
@@ -308,7 +308,7 @@ program_to_string :: proc(program: ^Program) -> string {
 	return string(buf[:])
 }
 
-
+// ## Cleanup
 delete_expr :: proc(expr: ^Expression) {
 	switch e in expr.variant {
 	case PrefixExpression:
@@ -349,7 +349,7 @@ delete_expr :: proc(expr: ^Expression) {
 		delete(e.args)
 		delete_expr(e.fn)
 		free(e.fn)
-	case Identifier, IntegerLiteral, BooleanLiteral, Error:
+	case Identifier, IntegerLiteral, BooleanLiteral, ErrorExpr:
 	}
 }
 delete_stmt :: proc(stmt: ^Statement) {
@@ -370,6 +370,7 @@ delete_program :: proc(program: ^Program) {
 }
 
 
+// String functions
 to_string :: proc {// Expressions
 	expression_to_string,
 	boolean_to_string,
@@ -402,4 +403,15 @@ token_literal :: proc(program: ^Program) -> string {
 	} else {
 		return ""
 	}
+}
+
+// ## Node
+
+Node :: struct {
+	variant: union {
+		Program,
+		Statement,
+		Expression,
+		BlockStatement,
+	},
 }

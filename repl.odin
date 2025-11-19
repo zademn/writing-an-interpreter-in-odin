@@ -8,6 +8,7 @@ PROMPT :: ">> "
 
 repl_start :: proc(inp: os.Handle, out: os.Handle) {
 	for {
+		// Scan the input
 		buf: [1024]u8
 		fmt.printf(PROMPT)
 		n_read, err := os.read(fd = inp, data = buf[:])
@@ -19,10 +20,8 @@ repl_start :: proc(inp: os.Handle, out: os.Handle) {
 			return
 		}
 		fmt.printfln("%d bytes read from input", n_read)
+		// Parse the input
 		lexer := new_lexer(string(buf[:n_read]))
-		// for tok := lexer_next_token(&lexer); tok.type != EOF; tok = lexer_next_token(&lexer) {
-		// 	fmt.printfln("{}", tok)
-		// }
 		parser := new_parser(&lexer)
 		defer delete_parser(&parser)
 		program := parse_program(&parser)
@@ -32,8 +31,14 @@ repl_start :: proc(inp: os.Handle, out: os.Handle) {
 		}
 		s := to_string(&program)
 		defer delete(s)
-
 		fmt.println(s)
 
+		// Evaluate the input
+		evaluated := eval(Node{program})
+		switch v in evaluated.variant {
+		case Empty:
+		case Integer, Boolean, Null, ReturnValue, Error:
+			fmt.printfln("Result: %v", inspect_object(&evaluated))
+		}
 	}
 }

@@ -60,8 +60,8 @@ new_parser :: proc(lexer: ^Lexer) -> Parser {
 	parser.prefix_parse_fns[INT] = parse_integer_literal
 	parser.prefix_parse_fns[BANG] = parse_prefix_expression
 	parser.prefix_parse_fns[MINUS] = parse_prefix_expression
-	parser.prefix_parse_fns[TRUE] = parse_boolean
-	parser.prefix_parse_fns[FALSE] = parse_boolean
+	parser.prefix_parse_fns[TRUE_T] = parse_boolean
+	parser.prefix_parse_fns[FALSE_T] = parse_boolean
 	parser.prefix_parse_fns[LPAREN] = parse_grouped_expression
 	parser.prefix_parse_fns[IF] = parse_if_expression
 	parser.prefix_parse_fns[FUNCTION] = parse_fn_literal
@@ -100,7 +100,7 @@ expected_peek :: proc(parser: ^Parser, type: TokenType) -> (msg: string, ok: boo
 
 parse_boolean :: proc(parser: ^Parser) -> Expression {
 	return Expression {
-		BooleanLiteral{token = parser.current_token, value = parser.current_token.type == TRUE},
+		BooleanLiteral{token = parser.current_token, value = parser.current_token.type == TRUE_T},
 	}
 }
 
@@ -110,7 +110,7 @@ parse_integer_literal :: proc(parser: ^Parser) -> Expression {
 		msg := fmt.tprintf(CONVERSION_ERROR, parser.current_token.literal, "integer")
 		append(&parser.errors, msg)
 		log.error(msg)
-		return Expression{Error{message = msg}}
+		return Expression{ErrorExpr{message = msg}}
 	}
 	return Expression{variant = IntegerLiteral{token = parser.current_token, value = value}}
 }
@@ -149,7 +149,7 @@ parse_grouped_expression :: proc(parser: ^Parser) -> Expression {
 		msg := fmt.tprintf(EXPECTED_TOKEN_ERROR, ")", parser.peek_token.literal)
 		append(&parser.errors, msg)
 		log.error(msg)
-		return Expression{Error{message = msg}}
+		return Expression{ErrorExpr{message = msg}}
 	}
 	parser_next_token(parser)
 	return expr
@@ -161,19 +161,19 @@ parse_if_expression :: proc(parser: ^Parser) -> Expression {
 	expr := IfExpression {
 		token = parser.current_token,
 	}
-	if msg, ok := expected_peek(parser, LPAREN); !ok do return Expression{Error{msg}}
+	if msg, ok := expected_peek(parser, LPAREN); !ok do return Expression{ErrorExpr{msg}}
 	// Eat if and (
 	parser_next_token(parser)
 	parser_next_token(parser)
 	expr.condition = new_clone(parse_expression(parser, Precedence.LOWEST))
 
 	if msg, ok := expected_peek(parser, RPAREN); !ok {
-		return Expression{Error{message = msg}}
+		return Expression{ErrorExpr{message = msg}}
 	}
 	// Eat )
 	parser_next_token(parser)
 
-	if msg, ok := expected_peek(parser, LBRACE); !ok do return Expression{Error{msg}}
+	if msg, ok := expected_peek(parser, LBRACE); !ok do return Expression{ErrorExpr{msg}}
 	// Eat {
 	parser_next_token(parser)
 
@@ -182,7 +182,7 @@ parse_if_expression :: proc(parser: ^Parser) -> Expression {
 	if parser.peek_token.type == ELSE {
 		// Eat else
 		parser_next_token(parser)
-		if msg, ok := expected_peek(parser, LBRACE); !ok do return Expression{Error{msg}}
+		if msg, ok := expected_peek(parser, LBRACE); !ok do return Expression{ErrorExpr{msg}}
 		// Eat {
 		parser_next_token(parser)
 
@@ -234,15 +234,15 @@ parse_fn_literal :: proc(parser: ^Parser) -> Expression {
 	}
 
 	if msg, ok := expected_peek(parser, LPAREN); !ok {
-		return Expression{Error{msg}}
+		return Expression{ErrorExpr{msg}}
 	}
 	// Eat (
 	parser_next_token(parser)
 
 	parameters, err := parse_fn_params(parser)
-	if err != "" do return Expression{Error{err}}
+	if err != "" do return Expression{ErrorExpr{err}}
 	lit.parameters = parameters
-	if msg, ok := expected_peek(parser, LBRACE); !ok do return Expression{Error{msg}}
+	if msg, ok := expected_peek(parser, LBRACE); !ok do return Expression{ErrorExpr{msg}}
 	// Eat {
 	parser_next_token(parser)
 	lit.body = new_clone(parse_block_statement(parser))
@@ -279,7 +279,7 @@ parse_call_expression :: proc(parser: ^Parser, fn: ^Expression) -> Expression {
 	}
 	args, err := parse_call_args(parser)
 	expr.args = args
-	if err != "" do return Expression{Error{err}}
+	if err != "" do return Expression{ErrorExpr{err}}
 	return Expression{expr}
 }
 
@@ -291,7 +291,7 @@ parse_expression :: proc(parser: ^Parser, precedence: Precedence) -> Expression 
 		msg := fmt.tprintf(PARSER_FUNCTION_NOT_FOUND, "prefix", parser.current_token.type)
 		append_elem(&parser.errors, msg)
 		log.error(msg)
-		return Expression{Error{message = msg}}
+		return Expression{ErrorExpr{message = msg}}
 	}
 	left_expr := prefix(parser)
 	for parser.peek_token.type != SEMICOLON &&
