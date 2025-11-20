@@ -1,12 +1,14 @@
 package main
 
 import "core:fmt"
+import "core:strings"
 
 NULL_OBJ :: "NULL"
 INTEGER_OBJ :: "INTEGER"
 BOOLEAN_OBJ :: "BOOLEAN"
 RETURN_OBJ :: "RETURN_VALUE"
 ERROR_OBJ :: "ERROR"
+FUNCTION_OBJ :: "FUNCTION"
 
 
 ObjectType :: distinct string
@@ -19,6 +21,7 @@ Object :: struct {
 		Boolean,
 		ReturnValue,
 		Error,
+		Function,
 		Empty,
 	},
 }
@@ -34,6 +37,8 @@ inspect_object :: proc(obj: ^Object) -> string {
 		return inspect_return(&v)
 	case Error:
 		return inspect_error(&v)
+	case Function:
+		return inspect_function(&v)
 	case Empty:
 		return ""
 	case:
@@ -46,7 +51,7 @@ delete_object :: proc(obj: ^Object) {
 	case ReturnValue:
 		delete_object(v.value)
 		free(v.value)
-	case Integer, Null, Boolean, Empty, Error:
+	case Integer, Null, Boolean, Empty, Error, Function:
 	}
 }
 
@@ -62,6 +67,8 @@ get_type :: proc(obj: ^Object) -> ObjectType {
 		return ERROR_OBJ
 	case ReturnValue:
 		return RETURN_OBJ
+	case Function:
+		return FUNCTION_OBJ
 	case Empty:
 		return ""
 	case:
@@ -107,4 +114,24 @@ ReturnValue :: struct {
 }
 inspect_return :: proc(obj: ^ReturnValue) -> string {
 	return inspect_object(obj.value)
+}
+
+
+Function :: struct {
+	parameters: [dynamic]Identifier,
+	body:       ^BlockStatement,
+	env:        ^Environment,
+}
+
+inspect_function :: proc(obj: ^Function) -> string {
+	params := [dynamic]string{}
+	defer delete(params)
+	for &p in obj.parameters {
+		append_elem(&params, to_string(&p))
+	}
+	s := strings.join(params[:], ", ")
+	defer delete(s)
+	body := to_string(obj.body)
+	defer delete(body)
+	return fmt.tprintf("fn ({}), {}", s, body)
 }

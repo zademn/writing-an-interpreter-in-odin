@@ -7,6 +7,8 @@ import "core:prof/spall"
 PROMPT :: ">> "
 
 repl_start :: proc(inp: os.Handle, out: os.Handle) {
+	env := Environment{}
+	defer delete_env(&env)
 	for {
 		// Scan the input
 		buf: [1024]u8
@@ -34,10 +36,11 @@ repl_start :: proc(inp: os.Handle, out: os.Handle) {
 		fmt.println(s)
 
 		// Evaluate the input
-		evaluated := eval(Node{program})
+
+		evaluated := eval(Node{program}, &env)
 		switch v in evaluated.variant {
 		case Empty:
-		case Integer, Boolean, Null, ReturnValue, Error:
+		case Integer, Boolean, Null, ReturnValue, Error, Function:
 			fmt.printfln("Result: %v", inspect_object(&evaluated))
 		}
 	}

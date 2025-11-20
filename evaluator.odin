@@ -1,6 +1,7 @@
 package main
 
 import "core:fmt"
+import "core:log"
 import "core:text/regex/virtual_machine"
 
 NULL :: Null{}
@@ -26,6 +27,7 @@ eval :: proc(node: Node, env: ^Environment) -> Object {
 			if v, ok := val.variant.(Error); ok {
 				return Object{variant = v}
 			}
+			set(env, stmt.name.value, val)
 		case ReturnStatement:
 			val := new_clone(eval(Node{stmt.return_value}, env))
 			if v, ok := val.variant.(Error); ok {
@@ -37,7 +39,7 @@ eval :: proc(node: Node, env: ^Environment) -> Object {
 	case BlockStatement:
 		return eval_block_statement(&n, env)
 	case Expression:
-		#partial switch expr in n.variant {
+		switch expr in n.variant {
 		case IntegerLiteral:
 			return Object{variant = Integer{value = expr.value}}
 		case BooleanLiteral:
@@ -47,7 +49,7 @@ eval :: proc(node: Node, env: ^Environment) -> Object {
 			if v, ok := right.variant.(Error); ok {
 				return Object{variant = v}
 			}
-			return eval_prefix_expression(expr.operator, &right)
+			return eval_prefix_expression(expr.operator, &right, env)
 		case InfixExpression:
 			left := eval(Node{expr.left^}, env)
 			if v, ok := left.variant.(Error); ok {
@@ -57,10 +59,16 @@ eval :: proc(node: Node, env: ^Environment) -> Object {
 			if v, ok := right.variant.(Error); ok {
 				return Object{variant = v}
 			}
-			return eval_infix_expression(expr.operator, &left, &right)
+			return eval_infix_expression(expr.operator, &left, &right, env)
 		case IfExpression:
 			return eval_if_expression(expr, env)
-
+		case Identifier:
+			return eval_identifier(expr, env)
+		case FunctionLiteral:
+			return Object {
+				variant = Function{parameters = expr.parameters, body = expr.body, env = env},
+			}
+		case CallExpression, ErrorExpr:
 		}
 
 	}
@@ -80,7 +88,6 @@ eval_program :: proc(program: ^Program, env: ^Environment) -> Object {
 			return res
 		}
 	}
-	assert(res != Object{})
 	return res
 }
 
@@ -94,11 +101,10 @@ eval_block_statement :: proc(block: ^BlockStatement, env: ^Environment) -> Objec
 			return res
 		}
 	}
-	assert(res != Object{})
 	return res
 }
 
-eval_prefix_expression :: proc(operator: PrefixOp, right: ^Object) -> Object {
+eval_prefix_expression :: proc(operator: PrefixOp, right: ^Object, env: ^Environment) -> Object {
 	switch operator {
 	case .BANG:
 		#partial switch v in right.variant {
@@ -113,7 +119,7 @@ eval_prefix_expression :: proc(operator: PrefixOp, right: ^Object) -> Object {
 		switch v in right.variant {
 		case Integer:
 			return Object{variant = Integer{value = -v.value}}
-		case Boolean, Null, Empty, ReturnValue, Error:
+		case Boolean, Null, Empty, ReturnValue, Error, Function:
 			return new_error("unknown operator: {}{}", to_string(operator), get_type(right))
 		}
 	case:
@@ -122,7 +128,11 @@ eval_prefix_expression :: proc(operator: PrefixOp, right: ^Object) -> Object {
 	return Object{}
 }
 
-eval_infix_expression :: proc(operator: InfixOp, left, right: ^Object) -> Object {
+eval_infix_expression :: proc(
+	operator: InfixOp,
+	left, right: ^Object,
+	env: ^Environment,
+) -> Object {
 	l_int, l_ok := left.variant.(Integer)
 	r_int, r_ok := right.variant.(Integer)
 	switch {
@@ -134,7 +144,7 @@ eval_infix_expression :: proc(operator: InfixOp, left, right: ^Object) -> Object
 			get_type(right),
 		)
 	case l_ok && r_ok:
-		return eval_int_infix_expression(operator, l_int, r_int)
+		return eval_int_infix_expression(operator, l_int, r_int, env)
 	case operator == InfixOp.EQ:
 		l_bool, l_ok := left.variant.(Boolean)
 		assert(l_ok)
@@ -157,7 +167,11 @@ eval_infix_expression :: proc(operator: InfixOp, left, right: ^Object) -> Object
 	}
 }
 
-eval_int_infix_expression :: proc(operator: InfixOp, left, right: Integer) -> Object {
+eval_int_infix_expression :: proc(
+	operator: InfixOp,
+	left, right: Integer,
+	env: ^Environment,
+) -> Object {
 	// l_val :=
 	switch operator {
 	case .PLUS:
@@ -205,7 +219,7 @@ is_truthy :: proc(obj: Object) -> bool {
 	}
 }
 
-eval_if_expression :: proc(expr: IfExpression) -> Object {
+eval_if_expression :: proc(expr: IfExpression, env: ^Environment) -> Object {
 	condition := eval(Node{expr.condition^}, env)
 	if v, ok := condition.variant.(Error); ok {
 		return Object{variant = v}
@@ -217,4 +231,13 @@ eval_if_expression :: proc(expr: IfExpression) -> Object {
 	} else {
 		return Object{variant = NULL}
 	}
+}
+
+eval_identifier :: proc(id: Identifier, env: ^Environment) -> Object {
+	if val, ok := get(env, id.value); ok {
+		return val
+	} else {
+		return new_error("identifier not found: {}", id.value)
+	}
+
 }

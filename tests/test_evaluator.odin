@@ -7,9 +7,11 @@ check_eval :: proc(input: string) -> m.Object {
 	lexer := m.new_lexer(input)
 	parser := m.new_parser(&lexer)
 	defer m.delete_parser(&parser)
+	env := m.Environment{}
+	defer m.delete_env(&env)
 	program := m.parse_program(&parser)
 	defer m.delete_program(&program)
-	return m.eval(m.Node{program})
+	return m.eval(m.Node{program}, &env)
 }
 
 check_general_object :: proc(
@@ -178,6 +180,7 @@ test_error_handling :: proc(t: ^testing.T) {
 		{"true + false;", "unknown operator: BOOLEAN + BOOLEAN"},
 		{"5; true + false; 5", "unknown operator: BOOLEAN + BOOLEAN"},
 		{"if (10 > 1) { true + false; }", "unknown operator: BOOLEAN + BOOLEAN"},
+		{"foobar", "identifier not found: foobar"},
 		{
 			`
 			if (10 > 1) {
@@ -212,6 +215,20 @@ test_eval_let_statements :: proc(t: ^testing.T) {
 		obj := check_eval(test.input)
 		check_general_object(m.Integer, int, t, obj, test.expected, test.input)
 	}
+}
+
+@(test)
+test_eval_function :: proc(t: ^testing.T) {
+	input := "fn(x) { x + 2; };"
+	obj := check_eval(input)
+	defer m.delete_object(&obj)
+	fn, ok := obj.variant.(m.Function)
+	testing.expect(t, ok)
+	testing.expect_value(t, len(fn.parameters), 1)
+	testing.expect_value(t, fn.parameters[0].value, "x")
+	s := m.to_string(fn.body)
+	defer delete(s)
+	testing.expect_value(t, s, "(x + 2)")
 }
 
 @(test)

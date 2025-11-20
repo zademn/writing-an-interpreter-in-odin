@@ -194,7 +194,6 @@ parse_if_expression :: proc(parser: ^Parser) -> Expression {
 parse_fn_params :: proc(parser: ^Parser) -> (identifiers: [dynamic]Identifier, err: string) {
 	// (identifier, identifier, ...)
 	assert(parser.current_token.type == LPAREN)
-	// identifiers := [dynamic]^Identifier{}
 
 	if parser.peek_token.type == RPAREN {
 		// Eat closing )
