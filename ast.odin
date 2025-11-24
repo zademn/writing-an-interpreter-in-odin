@@ -2,12 +2,14 @@ package main
 
 import "core:fmt"
 import "core:strings"
+import "vendor:vulkan"
 // ## Expressions
 Expression :: struct {
 	variant: union {
 		BooleanLiteral,
 		Identifier,
 		IntegerLiteral,
+		StringLiteral,
 		PrefixExpression,
 		InfixExpression,
 		IfExpression,
@@ -36,6 +38,8 @@ expression_to_string :: proc(expr: ^Expression) -> string {
 	case ErrorExpr:
 		return to_string(&v)
 	case CallExpression:
+		return to_string(&v)
+	case StringLiteral:
 		return to_string(&v)
 	case:
 		return ""
@@ -226,7 +230,15 @@ if_expression_to_string :: proc(expr: ^IfExpression) -> string {
 		return fmt.tprintf("if {} {} else {}", to_string(expr.condition), sc, sa)
 	}
 	return fmt.tprintf("if {} {}", to_string(expr.condition), sc)
+}
 
+StringLiteral :: struct {
+	token: Token,
+	value: string,
+}
+
+string_litral_to_string :: proc(expr: ^StringLiteral) -> string {
+	return expr.value
 }
 // ## Statements
 
@@ -352,7 +364,7 @@ delete_expr :: proc(expr: ^Expression) {
 		delete(e.args)
 		delete_expr(e.fn)
 		free(e.fn)
-	case Identifier, IntegerLiteral, BooleanLiteral, ErrorExpr:
+	case Identifier, IntegerLiteral, BooleanLiteral, ErrorExpr, StringLiteral:
 	}
 }
 delete_stmt :: proc(stmt: ^Statement) {
@@ -379,6 +391,7 @@ to_string :: proc {// Expressions
 	boolean_to_string,
 	identifier_to_string,
 	integer_literal_to_string,
+	string_litral_to_string,
 	infix_op_to_string,
 	infix_expression_to_string,
 	prefix_op_to_string,

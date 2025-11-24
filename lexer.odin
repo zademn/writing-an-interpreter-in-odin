@@ -57,6 +57,16 @@ read_number :: proc(lexer: ^Lexer) -> string {
 	return lexer.input[pos:lexer.position]
 }
 
+read_string :: proc(lexer: ^Lexer) -> string {
+	pos := lexer.position + 1 // skip "
+	for {
+		read_char(lexer)
+		if lexer.ch == '"' || lexer.ch == 0 {
+			break
+		}
+	}
+	return lexer.input[pos:lexer.position]
+}
 lexer_next_token :: proc(lexer: ^Lexer) -> Token {
 	tok: Token
 	// skip whitespace
@@ -160,6 +170,11 @@ lexer_next_token :: proc(lexer: ^Lexer) -> Token {
 		tok = Token {
 			type    = RBRACE,
 			literal = lexer.input[lexer.position:][:1],
+		}
+	case '"':
+		tok = Token {
+			type    = STRING,
+			literal = read_string(lexer),
 		}
 	case 0:
 		tok = Token {

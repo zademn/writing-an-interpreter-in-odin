@@ -3,6 +3,7 @@ package main
 
 import "core:fmt"
 import "core:log"
+import "core:strings"
 
 NULL :: Null{}
 TRUE :: Boolean {
@@ -81,7 +82,8 @@ eval :: proc(node: Node, env: ^Environment) -> Object {
 				}
 			}
 			return apply_function(fn, args[:])
-
+		case StringLiteral:
+			return Object{variant = String{value = expr.value}}
 		case ErrorExpr:
 		}
 
@@ -133,7 +135,7 @@ eval_prefix_expression :: proc(operator: PrefixOp, right: ^Object, env: ^Environ
 		switch v in right.variant {
 		case Integer:
 			return Object{variant = Integer{value = -v.value}}
-		case Boolean, Null, Empty, ReturnValue, Error, Function:
+		case Boolean, Null, Empty, ReturnValue, Error, Function, String:
 			return new_error("unknown operator: {}{}", to_string(operator), get_type(right))
 		}
 	case:
@@ -171,6 +173,20 @@ eval_infix_expression :: proc(
 		r_bool, r_bool_ok := right.variant.(Boolean)
 		assert(r_bool_ok)
 		return Object{variant = Boolean{l_bool.value != r_bool.value}}
+	case get_type(left) == STRING_OBJ && get_type(right) == STRING_OBJ:
+		if operator == InfixOp.PLUS {
+			l_val := left.variant.(String).value
+			r_val := right.variant.(String).value
+			// TODO: Fix leak here
+			return Object{variant = String{value = strings.concatenate({l_val, r_val})}}
+		} else {
+			return new_error(
+				"unknown operator: {} {} {}",
+				get_type(left),
+				to_string(operator),
+				get_type(right),
+			)
+		}
 	case:
 		return new_error(
 			"unknown operator: {} {} {}",

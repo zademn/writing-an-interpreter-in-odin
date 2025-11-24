@@ -9,6 +9,7 @@ BOOLEAN_OBJ :: "BOOLEAN"
 RETURN_OBJ :: "RETURN_VALUE"
 ERROR_OBJ :: "ERROR"
 FUNCTION_OBJ :: "FUNCTION"
+STRING_OBJ :: "STRING"
 
 
 ObjectType :: distinct string
@@ -20,6 +21,7 @@ Object :: struct {
 		Null,
 		Boolean,
 		ReturnValue,
+		String,
 		Error,
 		Function,
 		Empty,
@@ -39,6 +41,8 @@ inspect_object :: proc(obj: ^Object) -> string {
 		return inspect_error(&v)
 	case Function:
 		return inspect_function(&v)
+	case String:
+		return inspect_string(&v)
 	case Empty:
 		return ""
 	case:
@@ -51,7 +55,7 @@ delete_object :: proc(obj: ^Object) {
 	case ReturnValue:
 		delete_object(v.value)
 		free(v.value)
-	case Integer, Null, Boolean, Empty, Error, Function:
+	case Integer, Null, Boolean, Empty, Error, Function, String:
 	}
 }
 
@@ -69,6 +73,8 @@ get_type :: proc(obj: ^Object) -> ObjectType {
 		return RETURN_OBJ
 	case Function:
 		return FUNCTION_OBJ
+	case String:
+		return STRING_OBJ
 	case Empty:
 		return ""
 	case:
@@ -134,4 +140,12 @@ inspect_function :: proc(obj: ^Function) -> string {
 	body := to_string(obj.body)
 	defer delete(body)
 	return fmt.tprintf("fn ({}), {}", s, body)
+}
+
+String :: struct {
+	value: string,
+}
+
+inspect_string :: proc(obj: ^String) -> string {
+	return obj.value
 }

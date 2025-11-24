@@ -12,3 +12,5 @@ return false;
 }
 10 == 10;
 10 != 9;
+"foobar"
+"foo bar"

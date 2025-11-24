@@ -381,3 +381,20 @@ test_call_parsing :: proc(t: ^testing.T) {
 	check_infix(int, m.IntegerLiteral, t, expr.args[1], 2, m.InfixOp.PRODUCT, 3)
 	check_infix(int, m.IntegerLiteral, t, expr.args[2], 4, m.InfixOp.PLUS, 5)
 }
+
+@(test)
+test_string_parsing :: proc(t: ^testing.T) {
+	input := `"hello world"`
+	lexer := m.new_lexer(input)
+	parser := m.new_parser(&lexer)
+	defer m.delete_parser(&parser)
+	program := m.parse_program(&parser)
+	defer m.delete_program(&program)
+
+	s := m.to_string(&program)
+	defer delete(s)
+	log.debug(s)
+
+	testing.expect_value(t, len(program.statements), 1)
+	stmt := program.statements[0].variant.(m.ExpressionStatement)
+}

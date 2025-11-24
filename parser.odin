@@ -67,6 +67,7 @@ new_parser :: proc(lexer: ^Lexer) -> Parser {
 	parser.prefix_parse_fns[LPAREN] = parse_grouped_expression
 	parser.prefix_parse_fns[IF] = parse_if_expression
 	parser.prefix_parse_fns[FUNCTION] = parse_fn_literal
+	parser.prefix_parse_fns[STRING] = parse_string_literal
 
 	infix_keys := []TokenType{PLUS, MINUS, SLASH, ASTERISK, EQ, NOT_EQ, LT, GT}
 	for k in infix_keys do parser.infix_parse_fns[k] = parse_infix_expression
@@ -308,7 +309,11 @@ parse_expression :: proc(parser: ^Parser, precedence: Precedence) -> Expression 
 	return left_expr
 }
 
-
+parse_string_literal :: proc(parser: ^Parser) -> Expression {
+	return Expression {
+		StringLiteral{token = parser.current_token, value = parser.current_token.literal},
+	}
+}
 // ## Statement parsing
 
 parse_let_statement :: proc(parser: ^Parser) -> (stmt: LetStatement, err: bool) {

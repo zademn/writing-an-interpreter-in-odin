@@ -45,7 +45,7 @@ repl_start :: proc(inp: os.Handle, out: os.Handle) {
 		obj := eval(Node{program}, &env)
 		switch v in obj.variant {
 		case Empty:
-		case Integer, Boolean, Null, ReturnValue, Error, Function:
+		case Integer, Boolean, Null, ReturnValue, Error, Function, String:
 			fmt.printfln("Result: %v", inspect_object(&obj))
 		}
 	}

@@ -37,6 +37,7 @@ EOF :: "EOF"
 // Identifiers + literals
 IDENT :: "IDENT" // add, foobar, x, y, ...
 INT :: "INT" // 1343456
+STRING :: "STRING" 
 
 // Delimiters
 COMMA :: ","

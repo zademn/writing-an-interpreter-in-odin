@@ -193,6 +193,7 @@ test_error_handling :: proc(t: ^testing.T) {
 			`,
 			"unknown operator: BOOLEAN + BOOLEAN",
 		},
+		{`"Hello" - "World"`, "unknown operator: STRING - STRING"},
 	}
 
 	for test in tests {
@@ -292,6 +293,20 @@ test_eval_closures :: proc(t: ^testing.T) {
 
 	obj := check_eval(input)
 	check_general_object(m.Integer, int, t, obj, 4, input)
+}
+
+@(test)
+test_eval_string :: proc(t: ^testing.T) {
+	input := `"Hello world!"`
+	obj := check_eval(input)
+	check_general_object(m.String, string, t, obj, "Hello world!", input)
+}
+
+@(test)
+test_eval_string_concat :: proc(t: ^testing.T) {
+	input := `"Hello" + " " + "World!"`
+	obj := check_eval(input)
+	check_general_object(m.String, string, t, obj, "Hello World!", input)
 }
 @(test)
 test_foo :: proc(t: ^testing.T) {

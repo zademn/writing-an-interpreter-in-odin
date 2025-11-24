@@ -93,6 +93,8 @@ test_lexer :: proc(t: ^testing.T) {
 		m.Token{m.NOT_EQ, "!="},
 		m.Token{m.INT, "9"},
 		m.Token{m.SEMICOLON, ";"},
+		m.Token{m.STRING, "foobar"},
+		m.Token{m.STRING, "foo bar"},
 		m.Token{m.EOF, ""},
 	}
 	for e_tok in expected_tokens {
