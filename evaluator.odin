@@ -1,8 +1,8 @@
+#+feature dynamic-literals
 package main
 
 import "core:fmt"
 import "core:log"
-import "core:text/regex/virtual_machine"
 
 NULL :: Null{}
 TRUE :: Boolean {
@@ -24,22 +24,22 @@ eval :: proc(node: Node, env: ^Environment) -> Object {
 			return eval(Node{stmt.expression}, env)
 		case LetStatement:
 			val := eval(Node{stmt.value}, env)
-			if v, ok := val.variant.(Error); ok {
-				return Object{variant = v}
+			if _, ok := val.variant.(Error); ok {
+				return val
 			}
 			set(env, stmt.name.value, val)
 		case ReturnStatement:
-			val := new_clone(eval(Node{stmt.return_value}, env))
+			val := eval(Node{stmt.return_value}, env)
 			if v, ok := val.variant.(Error); ok {
-				defer free(val)
+				// return val^
 				return Object{variant = v}
 			}
-			return Object{variant = ReturnValue{value = val}}
+			return Object{variant = ReturnValue{value = new_clone(val)}}
 		}
 	case BlockStatement:
 		return eval_block_statement(&n, env)
 	case Expression:
-		switch expr in n.variant {
+		switch &expr in n.variant {
 		case IntegerLiteral:
 			return Object{variant = Integer{value = expr.value}}
 		case BooleanLiteral:
@@ -53,11 +53,11 @@ eval :: proc(node: Node, env: ^Environment) -> Object {
 		case InfixExpression:
 			left := eval(Node{expr.left^}, env)
 			if v, ok := left.variant.(Error); ok {
-				return Object{variant = v}
+				return left
 			}
 			right := eval(Node{expr.right^}, env)
 			if v, ok := right.variant.(Error); ok {
-				return Object{variant = v}
+				return right
 			}
 			return eval_infix_expression(expr.operator, &left, &right, env)
 		case IfExpression:
@@ -68,7 +68,21 @@ eval :: proc(node: Node, env: ^Environment) -> Object {
 			return Object {
 				variant = Function{parameters = expr.parameters, body = expr.body, env = env},
 			}
-		case CallExpression, ErrorExpr:
+		case CallExpression:
+			fn := eval(Node{expr.fn^}, env)
+			if v, ok := fn.variant.(Error); ok {
+				return fn
+			}
+			args := eval_expresssions(expr.args[:], env)
+			defer delete(args)
+			if len(args) == 1 {
+				if _, ok := args[0].variant.(Error); ok {
+					return args[0]
+				}
+			}
+			return apply_function(fn, args[:])
+
+		case ErrorExpr:
 		}
 
 	}
@@ -146,16 +160,16 @@ eval_infix_expression :: proc(
 	case l_ok && r_ok:
 		return eval_int_infix_expression(operator, l_int, r_int, env)
 	case operator == InfixOp.EQ:
-		l_bool, l_ok := left.variant.(Boolean)
-		assert(l_ok)
-		r_bool, r_ok := right.variant.(Boolean)
-		assert(r_ok)
+		l_bool, l_bool_ok := left.variant.(Boolean)
+		assert(l_bool_ok)
+		r_bool, r_bool_ok := right.variant.(Boolean)
+		assert(r_bool_ok)
 		return Object{variant = Boolean{l_bool.value == r_bool.value}}
 	case operator == InfixOp.NOT_EQ:
-		l_bool, l_ok := left.variant.(Boolean)
-		assert(l_ok)
-		r_bool, r_ok := right.variant.(Boolean)
-		assert(r_ok)
+		l_bool, l_bool_ok := left.variant.(Boolean)
+		assert(l_bool_ok)
+		r_bool, r_bool_ok := right.variant.(Boolean)
+		assert(r_bool_ok)
 		return Object{variant = Boolean{l_bool.value != r_bool.value}}
 	case:
 		return new_error(
@@ -240,4 +254,50 @@ eval_identifier :: proc(id: Identifier, env: ^Environment) -> Object {
 		return new_error("identifier not found: {}", id.value)
 	}
 
+}
+
+eval_expresssions :: proc(exprs: []^Expression, env: ^Environment) -> [dynamic]Object {
+	result := [dynamic]Object{}
+	for expr in exprs {
+		val := eval(Node{expr^}, env)
+		if v, ok := val.variant.(Error); ok {
+			return [dynamic]Object{val}
+		}
+
+		append(&result, val)
+	}
+	return result
+}
+
+apply_function :: proc(fn_obj: Object, args: []Object) -> Object {
+	fn_obj := fn_obj
+	fn, ok := fn_obj.variant.(Function)
+	if !ok {
+		return new_error("not a function: {}", get_type(&fn_obj))
+	}
+	extended_env := extend_fn_env(&fn, args)
+	res := eval(Node{fn.body^}, extended_env)
+	if return_val, ret_ok := res.variant.(ReturnValue); ret_ok {
+		return return_val.value^
+	}
+	return res
+}
+
+extend_fn_env :: proc(fn: ^Function, args: []Object) -> ^Environment {
+	env := Environment {
+		outer = fn.env,
+	}
+	append_elem(&fn.env.inners, &env)
+	log.debugf("param.value = {}", fn.parameters[:])
+	fmt.printfln("param.value = {}", fn.parameters[:])
+
+	for param, i in fn.parameters {
+		fmt.printfln("param.value = {}", param.value)
+		fmt.printfln("args[{}] = {}", i, args[i])
+		log.debugf("param.value = {}", param.value)
+		log.debugf("args[{}] = {}", i, args[i])
+		set(&env, param.value, args[i])
+	}
+	// log.debugf("param.value = {}", fn.env)
+	return new_clone(env)
 }

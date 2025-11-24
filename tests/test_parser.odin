@@ -227,7 +227,7 @@ test_infix_operators :: proc(t: ^testing.T) {
 		defer m.delete_program(&program)
 		s := m.to_string(&program)
 		defer delete(s)
-		log.debugf("{}", s)
+		// log.debugf("{}", s)
 
 		testing.expect_value(t, len(program.statements), 1)
 		stmt := program.statements[0].variant.(m.ExpressionStatement)
@@ -270,7 +270,7 @@ test_if_statement :: proc(t: ^testing.T) {
 		defer m.delete_program(&program)
 		s := m.to_string(&program)
 		defer delete(s)
-		log.debugf("{}", s)
+		// log.debugf("{}", s)
 
 		testing.expect_value(t, len(program.statements), 1)
 		stmt := program.statements[0].variant.(m.ExpressionStatement)

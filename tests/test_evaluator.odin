@@ -2,6 +2,7 @@ package tests
 
 import m ".."
 import "core:log"
+import "core:strings"
 import "core:testing"
 check_eval :: proc(input: string) -> m.Object {
 	lexer := m.new_lexer(input)
@@ -231,6 +232,67 @@ test_eval_function :: proc(t: ^testing.T) {
 	testing.expect_value(t, s, "(x + 2)")
 }
 
+@(test)
+test_eval_call :: proc(t: ^testing.T) {
+	tests := []struct {
+		input:    string,
+		expected: int,
+	} {
+		{"let identity = fn(x) { x; }; identity(5);", 5},
+		{"let identity = fn(x) { return x; }; identity(5);", 5},
+		{"let double = fn(x) { x * 2; }; double(5);", 10},
+		{"let add = fn(x, y) { x + y; }; add(5, 5);", 10},
+		{"let add = fn(x, y) { x + y; }; add(5 + 5, add(5, 5));", 20},
+		{"fn(x) { x; }(5)", 5},
+	}
+	for test in tests {
+		obj := check_eval(test.input)
+		check_general_object(m.Integer, int, t, obj, test.expected, test.input)
+	}
+}
+
+@(test)
+test_eval_call2 :: proc(t: ^testing.T) {
+	tests := []struct {
+		inputs:   []string,
+		expected: int,
+	} {
+		{{"let identity = fn(x) { x; };", "identity(5);"}, 5},
+		// {"let identity = fn(x) { return x; }; identity(5);", 5},
+		// {"let double = fn(x) { x * 2; }; double(5);", 10},
+		{{"let add = fn(x, y) { x + y; };", "add(2, 3);"}, 5},
+		{{"let add = fn(x, y) { x + y; };", "add(5 + 5, add(5, 5));"}, 20},
+	}
+	for test in tests {
+		obj: m.Object
+		env := m.Environment{}
+		defer m.delete_env(&env)
+		for input in test.inputs {
+			lexer := m.new_lexer(input)
+			parser := m.new_parser(&lexer)
+			defer m.delete_parser(&parser)
+			program := m.parse_program(&parser)
+			defer m.delete_program(&program)
+			obj = m.eval(m.Node{program}, &env)
+		}
+		inp_join := strings.join(test.inputs, " | ")
+		defer delete(inp_join)
+		check_general_object(m.Integer, int, t, obj, test.expected, inp_join)
+	}
+}
+
+@(test)
+test_eval_closures :: proc(t: ^testing.T) {
+	input := `
+		let newAdder = fn(x) {
+		fn(y) { x + y };
+		};
+		let addTwo = newAdder(2);
+		addTwo(2);`
+
+	obj := check_eval(input)
+	check_general_object(m.Integer, int, t, obj, 4, input)
+}
 @(test)
 test_foo :: proc(t: ^testing.T) {
 

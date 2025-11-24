@@ -3,6 +3,8 @@ package main
 import "core:fmt"
 import "core:log"
 import "core:strconv"
+import "core:strings"
+
 
 // # Error messages
 EXPECTED_TOKEN_ERROR :: "Expected next token to be `{}`, found `{}` instead"
@@ -191,7 +193,7 @@ parse_if_expression :: proc(parser: ^Parser) -> Expression {
 	return Expression{expr}
 }
 
-parse_fn_params :: proc(parser: ^Parser) -> (identifiers: [dynamic]Identifier, err: string) {
+parse_fn_params :: proc(parser: ^Parser) -> (identifiers: [dynamic]^Identifier, err: string) {
 	// (identifier, identifier, ...)
 	assert(parser.current_token.type == LPAREN)
 
@@ -207,7 +209,7 @@ parse_fn_params :: proc(parser: ^Parser) -> (identifiers: [dynamic]Identifier, e
 		token = parser.current_token,
 		value = parser.current_token.literal,
 	}
-	append_elem(&identifiers, ident)
+	append_elem(&identifiers, new_clone(ident))
 	for parser.peek_token.type == COMMA {
 		// Eat COMMA
 		parser_next_token(parser)
@@ -217,7 +219,7 @@ parse_fn_params :: proc(parser: ^Parser) -> (identifiers: [dynamic]Identifier, e
 			token = parser.current_token,
 			value = parser.current_token.literal,
 		}
-		append_elem(&identifiers, ident)
+		append_elem(&identifiers, new_clone(ident))
 	}
 	if msg, ok := expected_peek(parser, RPAREN); !ok do return identifiers, msg
 	// Eat closing )
@@ -316,12 +318,6 @@ parse_let_statement :: proc(parser: ^Parser) -> (stmt: LetStatement, err: bool) 
 		token = parser.current_token,
 	}
 	if msg, ok := expected_peek(parser, IDENT); !ok do return LetStatement{}, true
-	// if parser.peek_token.type != IDENT {
-	// 	msg := fmt.tprintf(EXPECTED_TOKEN_ERROR, IDENT, parser.peek_token.type)
-	// 	append(&parser.errors, msg)
-	// 	log.errorf(msg)
-	// 	return LetStatement{}, true
-	// }
 
 	// Eat IDENT
 	parser_next_token(parser)
@@ -331,12 +327,6 @@ parse_let_statement :: proc(parser: ^Parser) -> (stmt: LetStatement, err: bool) 
 	}
 
 	if msg, ok := expected_peek(parser, ASSIGN); !ok do return LetStatement{}, true
-	// if parser.peek_token.type != ASSIGN {
-	// 	msg := fmt.tprintf(EXPECTED_TOKEN_ERROR, ASSIGN, parser.peek_token.type)
-	// 	append(&parser.errors, msg)
-	// 	log.errorf(msg)
-	// 	return LetStatement{}, true
-	// }
 
 	// Eat =
 	parser_next_token(parser)

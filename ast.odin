@@ -79,7 +79,7 @@ integer_literal_to_string :: proc(il: ^IntegerLiteral) -> string {
 
 FunctionLiteral :: struct {
 	token:      Token,
-	parameters: [dynamic]Identifier,
+	parameters: [dynamic]^Identifier,
 	body:       ^BlockStatement,
 }
 
@@ -87,7 +87,7 @@ function_literal_to_string :: proc(expr: ^FunctionLiteral) -> string {
 	params := [dynamic]string{}
 	defer delete(params)
 	for &p in expr.parameters {
-		append_elem(&params, to_string(&p))
+		append_elem(&params, to_string(p))
 	}
 	s := strings.join(params[:], ", ")
 	defer delete(s)
@@ -340,6 +340,9 @@ delete_expr :: proc(expr: ^Expression) {
 		}
 		delete(e.body.statements)
 		free(e.body)
+		for id in e.parameters {
+			free(id)
+		}
 		delete(e.parameters)
 	case CallExpression:
 		for &arg in e.args {

@@ -118,7 +118,7 @@ inspect_return :: proc(obj: ^ReturnValue) -> string {
 
 
 Function :: struct {
-	parameters: [dynamic]Identifier,
+	parameters: [dynamic]^Identifier,
 	body:       ^BlockStatement,
 	env:        ^Environment,
 }
@@ -127,7 +127,7 @@ inspect_function :: proc(obj: ^Function) -> string {
 	params := [dynamic]string{}
 	defer delete(params)
 	for &p in obj.parameters {
-		append_elem(&params, to_string(&p))
+		append_elem(&params, to_string(p))
 	}
 	s := strings.join(params[:], ", ")
 	defer delete(s)
