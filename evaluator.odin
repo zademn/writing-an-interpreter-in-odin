@@ -319,7 +319,7 @@ eval_index_expression :: proc(left, index: ^Object) -> Object {
 		index := index
 		hash_obj := left.variant.(Hash)
 		key, ok := hash_object(index)
-		if !ok do new_error("unusable as hash key: {}", get_type(index))
+		if !ok do return new_error("unusable as hash key: {}", get_type(index))
 		pair, ok2 := hash_obj.pairs[key]
 		if !ok2 do return Object{variant = NULL}
 		return pair.value
