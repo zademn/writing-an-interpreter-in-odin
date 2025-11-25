@@ -1,3 +1,4 @@
+#+feature dynamic-literals
 package tests
 
 import m ".."
@@ -321,6 +322,8 @@ test_operator_precedence_parsing :: proc(t: ^testing.T) {
 			"add(a, b, 1, (2 * 3), (4 + 5), add(6, (7 * 8)))",
 		},
 		{"add(a + b + c * d / f + g)", "add((((a + b) + ((c * d) / f)) + g))"},
+		{"a * [1, 2, 3, 4][b * c] * d", "((a * ([1, 2, 3, 4][(b * c)])) * d)"},
+		{"add(a * b[2], b[1], 2 * [1, 2][1])", "add((a * (b[2])), (b[1]), (2 * ([1, 2][1])))"},
 	}
 	for test in tests {
 		lexer := m.new_lexer(test.input)
@@ -343,9 +346,9 @@ test_fn_literal_parsing :: proc(t: ^testing.T) {
 	program := m.parse_program(&parser)
 	defer m.delete_parser(&parser)
 	defer m.delete_program(&program)
-	s := m.to_string(&program)
-	defer delete(s)
-	log.debug(s)
+	// s := m.to_string(&program)
+	// defer delete(s)
+	// log.debug(s)
 
 	testing.expect_value(t, len(program.statements), 1)
 	stmt := program.statements[0].variant.(m.ExpressionStatement)
@@ -367,9 +370,9 @@ test_call_parsing :: proc(t: ^testing.T) {
 	program := m.parse_program(&parser)
 	defer m.delete_program(&program)
 
-	s := m.to_string(&program)
-	defer delete(s)
-	log.debug(s)
+	// s := m.to_string(&program)
+	// defer delete(s)
+	// log.debug(s)
 
 	testing.expect_value(t, len(program.statements), 1)
 	stmt := program.statements[0].variant.(m.ExpressionStatement)
@@ -391,10 +394,128 @@ test_string_parsing :: proc(t: ^testing.T) {
 	program := m.parse_program(&parser)
 	defer m.delete_program(&program)
 
-	s := m.to_string(&program)
-	defer delete(s)
-	log.debug(s)
+	// s := m.to_string(&program)
+	// defer delete(s)
+	// log.debug(s)
 
 	testing.expect_value(t, len(program.statements), 1)
 	stmt := program.statements[0].variant.(m.ExpressionStatement)
+	check_expression_with_value(string, m.StringLiteral, t, &stmt.expression, "hello world")
+}
+
+@(test)
+test_array_parsing :: proc(t: ^testing.T) {
+	input := "[1, 2 * 2, 3 + 3]"
+	lexer := m.new_lexer(input)
+	parser := m.new_parser(&lexer)
+	defer m.delete_parser(&parser)
+	program := m.parse_program(&parser)
+	defer m.delete_program(&program)
+
+
+	// s := m.to_string(&program)
+	// defer delete(s)
+	// log.debug(s)
+
+	stmt := program.statements[0].variant.(m.ExpressionStatement)
+	expr, ok := stmt.expression.variant.(m.ArrayLiteral)
+	testing.expectf(t, ok, "input: {}", input)
+	testing.expect_value(t, len(expr.elements), 3)
+	check_expression_with_value(int, m.IntegerLiteral, t, expr.elements[0], 1)
+	check_infix(int, m.IntegerLiteral, t, expr.elements[1], 2, m.InfixOp.PRODUCT, 2)
+	check_infix(int, m.IntegerLiteral, t, expr.elements[2], 3, m.InfixOp.PLUS, 3)
+}
+
+@(test)
+test_index_parsing :: proc(t: ^testing.T) {
+	input := "myArray[1 + 1]"
+	lexer := m.new_lexer(input)
+	parser := m.new_parser(&lexer)
+	defer m.delete_parser(&parser)
+	program := m.parse_program(&parser)
+	defer m.delete_program(&program)
+	stmt := program.statements[0].variant.(m.ExpressionStatement)
+	expr, ok := stmt.expression.variant.(m.IndexExpression)
+	testing.expectf(t, ok, "input: {}", input)
+	check_expression_with_value(string, m.Identifier, t, expr.left, "myArray")
+	check_infix(int, m.IntegerLiteral, t, expr.index, 1, m.InfixOp.PLUS, 1)
+}
+
+@(test)
+test_parsing_hash_literal :: proc(t: ^testing.T) {
+	input := `{"one": 1, "two": 2, "three": 3}`
+
+	lexer := m.new_lexer(input)
+	parser := m.new_parser(&lexer)
+	defer m.delete_parser(&parser)
+	program := m.parse_program(&parser)
+	defer m.delete_program(&program)
+	stmt := program.statements[0].variant.(m.ExpressionStatement)
+	expr, ok := stmt.expression.variant.(m.HashLiteral)
+	testing.expectf(t, ok, "input: {}", input)
+	testing.expect_value(t, len(expr.keys), 3)
+	testing.expect_value(t, len(expr.values), 3)
+	expected := map[string]int {
+		"one"   = 1,
+		"two"   = 2,
+		"three" = 3,
+	}
+	defer delete(expected)
+
+	for &k, i in expr.keys {
+		v := expr.values[i]
+		exp_v := expected[m.to_string(&k)]
+		check_expression_with_value(int, m.IntegerLiteral, t, &v, exp_v)
+	}
+
+}
+
+@(test)
+test_parsing_empty_hash :: proc(t: ^testing.T) {
+	input := "{}"
+
+	lexer := m.new_lexer(input)
+	parser := m.new_parser(&lexer)
+	defer m.delete_parser(&parser)
+	program := m.parse_program(&parser)
+	defer m.delete_program(&program)
+	stmt := program.statements[0].variant.(m.ExpressionStatement)
+	expr, ok := stmt.expression.variant.(m.HashLiteral)
+	testing.expect_value(t, len(expr.keys), 0)
+	testing.expect_value(t, len(expr.values), 0)
+}
+
+@(test)
+test_parsing_equations_hash :: proc(t: ^testing.T) {
+	input := `{"one": 0 + 1, "two": 10 - 8, "three": 15 / 5}`
+	lexer := m.new_lexer(input)
+	parser := m.new_parser(&lexer)
+	defer m.delete_parser(&parser)
+	program := m.parse_program(&parser)
+	defer m.delete_program(&program)
+	stmt := program.statements[0].variant.(m.ExpressionStatement)
+	expr, ok := stmt.expression.variant.(m.HashLiteral)
+	testing.expect_value(t, len(expr.keys), 3)
+	testing.expect_value(t, len(expr.values), 3)
+
+	tests := map[string]proc(t: ^testing.T, e: m.Expression) {
+		"one" = proc(t: ^testing.T, e: m.Expression) {
+			e := e
+			check_infix(int, m.IntegerLiteral, t, &e, 0, m.InfixOp.PLUS, 1)
+		},
+		"two" = proc(t: ^testing.T, e: m.Expression) {
+			e := e
+			check_infix(int, m.IntegerLiteral, t, &e, 10, m.InfixOp.MINUS, 8)
+		},
+		"three" = proc(t: ^testing.T, e: m.Expression) {
+			e := e
+			check_infix(int, m.IntegerLiteral, t, &e, 15, m.InfixOp.DIVIDE, 5)
+		},
+	}
+	defer delete(tests)
+
+	for &k, i in expr.keys {
+		v := expr.values[i]
+		tests[m.to_string(&k)](t, v)
+	}
 }

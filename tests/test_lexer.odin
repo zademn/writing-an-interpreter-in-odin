@@ -95,6 +95,17 @@ test_lexer :: proc(t: ^testing.T) {
 		m.Token{m.SEMICOLON, ";"},
 		m.Token{m.STRING, "foobar"},
 		m.Token{m.STRING, "foo bar"},
+		m.Token{m.LBRACKET, "["},
+		m.Token{m.INT, "1"},
+		m.Token{m.COMMA, ","},
+		m.Token{m.INT, "2"},
+		m.Token{m.RBRACKET, "]"},
+		m.Token{m.SEMICOLON, ";"},
+		m.Token{m.LBRACE, "{"},
+		m.Token{m.STRING, "foo"},
+		m.Token{m.COLON, ":"},
+		m.Token{m.STRING, "bar"},
+		m.Token{m.RBRACE, "}"},
 		m.Token{m.EOF, ""},
 	}
 	for e_tok in expected_tokens {

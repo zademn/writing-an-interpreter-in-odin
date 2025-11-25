@@ -1,3 +1,4 @@
+#+feature dynamic-literals
 package tests
 
 import m ".."
@@ -194,6 +195,7 @@ test_error_handling :: proc(t: ^testing.T) {
 			"unknown operator: BOOLEAN + BOOLEAN",
 		},
 		{`"Hello" - "World"`, "unknown operator: STRING - STRING"},
+		{`{"name": "Monkey"}[fn(x) { x }];`, "unusable as hash key: FUNCTION"},
 	}
 
 	for test in tests {
@@ -307,6 +309,130 @@ test_eval_string_concat :: proc(t: ^testing.T) {
 	input := `"Hello" + " " + "World!"`
 	obj := check_eval(input)
 	check_general_object(m.String, string, t, obj, "Hello World!", input)
+}
+
+@(test)
+test_eval_builtins :: proc(t: ^testing.T) {
+	tests := []struct {
+		input:    string,
+		expected: union {
+			int,
+			string,
+		},
+	} {
+		{`len("")`, 0},
+		{`len("four")`, 4},
+		{`len("hello world")`, 11},
+		{`len(1)`, "argument to `len` not supported, got INTEGER"},
+		{`len("one", "two")`, "wrong number of arguments. got=2, want=1"},
+	}
+
+	for test in tests {
+		obj := check_eval(test.input)
+		switch v in test.expected {
+		case int:
+			check_general_object(m.Integer, int, t, obj, v, test.input)
+		case string:
+			check_general_object(m.Error, string, t, obj, v, test.input)
+		}
+	}
+}
+@(test)
+test_eval_array_literals :: proc(t: ^testing.T) {
+	input := "[1, 2 * 2, 3 + 3]"
+	obj := check_eval(input)
+	res, ok := obj.variant.(m.Array)
+	testing.expectf(t, ok, "input = {}", input)
+	testing.expect_value(t, len(res.elements), 3)
+	check_general_object(m.Integer, int, t, res.elements[0], 1, "1")
+	check_general_object(m.Integer, int, t, res.elements[1], 4, "2 * 2")
+	check_general_object(m.Integer, int, t, res.elements[2], 6, "3 + 3")
+}
+
+@(test)
+test_eval_array_index :: proc(t: ^testing.T) {
+	tests := []struct {
+		input:    string,
+		expected: int,
+	} {
+		{"[1, 2, 3][0]", 1},
+		{"[1, 2, 3][1]", 2},
+		{"[1, 2, 3][2]", 3},
+		{"let i = 0; [1][i];", 1},
+		{"[1, 2, 3][1 + 1];", 3},
+		{"let myArray = [1, 2, 3]; myArray[2];", 3},
+		{"let myArray = [1, 2, 3]; myArray[0] + myArray[1] + myArray[2];", 6},
+		{"let myArray = [1, 2, 3]; let i = myArray[0]; myArray[i]", 2},
+		{"[1, 2, 3][3]", -1},
+		{"[1, 2, 3][-1]", -1},
+	}
+
+	for test in tests {
+		obj := check_eval(test.input)
+		if test.expected != -1 {
+			check_general_object(m.Integer, int, t, obj, test.expected, test.input)
+		} else {
+			obj_n, ok := obj.variant.(m.Null)
+			testing.expect(t, ok, test.input)
+			testing.expect_value(t, obj_n, m.NULL)
+		}
+	}
+}
+
+@(test)
+test_eval_hash :: proc(t: ^testing.T) {
+	input := `let two = "two";
+	{
+	"one": 10 - 9,
+	two: 1 + 1,
+	"thr" + "ee": 6 / 2,
+	4: 4,
+	true: 5,
+	false: 6
+	}`
+	obj := check_eval(input)
+	result, ok := obj.variant.(m.Hash)
+	testing.expect(t, ok, input)
+	expected := map[m.HashKey]int {
+		m.hash_obj(&m.String{value = "one"}) = 1,
+		m.hash_obj(&m.String{value = "two"}) = 2,
+		m.hash_obj(&m.String{value = "three"}) = 3,
+		m.hash_obj(&m.Integer{value = 4}) = 4,
+		m.hash_obj(&m.Boolean{true}) = 5,
+		m.hash_obj(&m.Boolean{false}) = 6,
+	}
+	testing.expect_value(t, len(result.pairs), len(expected))
+	for e_key, e_value in expected {
+		pair, ok := result.pairs[e_key]
+		testing.expectf(t, ok, "{}", e_key.value)
+		check_general_object(m.Integer, int, t, pair.value, e_value, input)
+	}
+}
+
+@(test)
+test_hash_index_expressions :: proc(t: ^testing.T) {
+	tests := []struct {
+		input:    string,
+		expected: int,
+	} {
+		{`{"foo": 5}["foo"]`, 5},
+		{`{"foo": 5}["bar"]`, -1},
+		{`let key = "foo"; {"foo": 5}[key]`, 5},
+		{`{}["foo"]`, -1},
+		{`{5: 5}[5]`, 5},
+		{`{true: 5}[true]`, 5},
+		{`{false: 5}[false]`, 5},
+	}
+	for test in tests {
+		obj := check_eval(test.input)
+		if test.expected != -1 {
+			check_general_object(m.Integer, int, t, obj, test.expected, test.input)
+		} else {
+			obj_n, ok := obj.variant.(m.Null)
+			testing.expect(t, ok, test.input)
+			testing.expect_value(t, obj_n, m.NULL)
+		}
+	}
 }
 @(test)
 test_foo :: proc(t: ^testing.T) {

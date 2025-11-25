@@ -2,7 +2,7 @@ package main
 
 import "core:fmt"
 import "core:strings"
-import "vendor:vulkan"
+
 // ## Expressions
 Expression :: struct {
 	variant: union {
@@ -10,6 +10,9 @@ Expression :: struct {
 		Identifier,
 		IntegerLiteral,
 		StringLiteral,
+		ArrayLiteral,
+		HashLiteral,
+		IndexExpression,
 		PrefixExpression,
 		InfixExpression,
 		IfExpression,
@@ -40,6 +43,12 @@ expression_to_string :: proc(expr: ^Expression) -> string {
 	case CallExpression:
 		return to_string(&v)
 	case StringLiteral:
+		return to_string(&v)
+	case ArrayLiteral:
+		return to_string(&v)
+	case IndexExpression:
+		return to_string(&v)
+	case HashLiteral:
 		return to_string(&v)
 	case:
 		return ""
@@ -240,6 +249,58 @@ StringLiteral :: struct {
 string_litral_to_string :: proc(expr: ^StringLiteral) -> string {
 	return expr.value
 }
+
+ArrayLiteral :: struct {
+	token:    Token,
+	elements: [dynamic]^Expression,
+}
+
+array_literal_to_string :: proc(expr: ^ArrayLiteral) -> string {
+	elements := [dynamic]string{}
+	defer delete(elements)
+	for p in expr.elements {
+		append_elem(&elements, to_string(p))
+	}
+	s := strings.join(elements[:], ", ")
+	defer delete(s)
+	return fmt.tprintf("[{}]", s)
+
+}
+
+HashLiteral :: struct {
+	token:  Token,
+	keys:   [dynamic]Expression,
+	values: [dynamic]Expression,
+	// pairs: map[string]Expression,
+}
+
+hash_literal_to_string :: proc(expr: ^HashLiteral) -> string {
+	pairs := [dynamic]string{}
+	defer delete(pairs)
+	// for k, &v in expr.pairs {
+	// 	v_s := to_string(&v)
+	// 	defer delete(v_s)
+	// 	append_elem(&pairs, fmt.tprintf("{}:{}", k, v_s))
+	// }
+	for &k, i in expr.keys {
+		v_s := to_string(&expr.values[i])
+		defer delete(v_s)
+		append_elem(&pairs, fmt.tprintf("{}:{}", to_string(&k), v_s))
+	}
+	s := strings.join(pairs[:], ", ")
+	defer delete(s)
+	return fmt.tprintf("{{}}", s)
+}
+
+IndexExpression :: struct {
+	token: Token,
+	left:  ^Expression,
+	index: ^Expression,
+}
+
+index_expression_to_string :: proc(expr: ^IndexExpression) -> string {
+	return fmt.tprintf("({}[{}])", to_string(expr.left), to_string(expr.index))
+}
 // ## Statements
 
 Statement :: struct {
@@ -364,6 +425,26 @@ delete_expr :: proc(expr: ^Expression) {
 		delete(e.args)
 		delete_expr(e.fn)
 		free(e.fn)
+	case ArrayLiteral:
+		for &elem in e.elements {
+			delete_expr(elem)
+			free(elem)
+		}
+		delete(e.elements)
+	case IndexExpression:
+		delete_expr(e.left)
+		delete_expr(e.index)
+		free(e.index)
+		free(e.left)
+	case HashLiteral:
+		// for _, &v in e.pairs {
+		// 	delete_expr(&v)
+		// }
+		// delete(e.pairs)
+		for &k in e.keys do delete_expr(&k)
+		for &v in e.values do delete_expr(&v)
+		delete(e.keys)
+		delete(e.values)
 	case Identifier, IntegerLiteral, BooleanLiteral, ErrorExpr, StringLiteral:
 	}
 }
@@ -392,11 +473,14 @@ to_string :: proc {// Expressions
 	identifier_to_string,
 	integer_literal_to_string,
 	string_litral_to_string,
+	hash_literal_to_string,
+	array_literal_to_string,
 	infix_op_to_string,
 	infix_expression_to_string,
 	prefix_op_to_string,
 	prefix_expression_to_string,
 	if_expression_to_string,
+	index_expression_to_string,
 	function_literal_to_string,
 	call_expression_to_string,
 	error_to_string,

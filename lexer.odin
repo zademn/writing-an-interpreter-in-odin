@@ -171,10 +171,25 @@ lexer_next_token :: proc(lexer: ^Lexer) -> Token {
 			type    = RBRACE,
 			literal = lexer.input[lexer.position:][:1],
 		}
+	case '[':
+		tok = Token {
+			type    = LBRACKET,
+			literal = lexer.input[lexer.position:][:1],
+		}
+	case ']':
+		tok = Token {
+			type    = RBRACKET,
+			literal = lexer.input[lexer.position:][:1],
+		}
 	case '"':
 		tok = Token {
 			type    = STRING,
 			literal = read_string(lexer),
+		}
+	case ':':
+		tok = Token {
+			type    = COLON,
+			literal = lexer.input[lexer.position:][:1],
 		}
 	case 0:
 		tok = Token {

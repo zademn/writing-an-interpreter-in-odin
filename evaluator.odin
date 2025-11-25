@@ -84,6 +84,26 @@ eval :: proc(node: Node, env: ^Environment) -> Object {
 			return apply_function(fn, args[:])
 		case StringLiteral:
 			return Object{variant = String{value = expr.value}}
+		case ArrayLiteral:
+			elements := eval_expresssions(expr.elements[:], env)
+			if len(elements) == 1 {
+				if _, ok := elements[0].variant.(Error); ok {
+					return elements[0]
+				}
+			}
+			return Object{variant = Array{elements = elements}}
+		case IndexExpression:
+			left := eval(Node{expr.left^}, env)
+			if v, ok := left.variant.(Error); ok {
+				return Object{variant = v}
+			}
+			index := eval(Node{expr.index^}, env)
+			if v, ok := index.variant.(Error); ok {
+				return Object{variant = v}
+			}
+			return eval_index_expression(&left, &index)
+		case HashLiteral:
+			return eval_hash(&expr, env)
 		case ErrorExpr:
 		}
 
@@ -135,7 +155,7 @@ eval_prefix_expression :: proc(operator: PrefixOp, right: ^Object, env: ^Environ
 		switch v in right.variant {
 		case Integer:
 			return Object{variant = Integer{value = -v.value}}
-		case Boolean, Null, Empty, ReturnValue, Error, Function, String:
+		case Boolean, Null, Empty, ReturnValue, Error, Function, String, Builtin, Array, Hash:
 			return new_error("unknown operator: {}{}", to_string(operator), get_type(right))
 		}
 	case:
@@ -266,10 +286,11 @@ eval_if_expression :: proc(expr: IfExpression, env: ^Environment) -> Object {
 eval_identifier :: proc(id: Identifier, env: ^Environment) -> Object {
 	if val, ok := get(env, id.value); ok {
 		return val
-	} else {
-		return new_error("identifier not found: {}", id.value)
 	}
-
+	if builtin, ok := builtins(id.value); ok {
+		return Object{variant = builtin}
+	}
+	return new_error("identifier not found: {}", id.value)
 }
 
 eval_expresssions :: proc(exprs: []^Expression, env: ^Environment) -> [dynamic]Object {
@@ -285,18 +306,43 @@ eval_expresssions :: proc(exprs: []^Expression, env: ^Environment) -> [dynamic]O
 	return result
 }
 
+eval_index_expression :: proc(left, index: ^Object) -> Object {
+	switch {
+	case get_type(left) == ARRAY_OBJ && get_type(index) == INTEGER_OBJ:
+		idx := index.variant.(Integer).value
+		obj_arr := left.variant.(Array)
+		if idx < 0 || idx > len(obj_arr.elements) - 1 {
+			return Object{variant = NULL}
+		}
+		return obj_arr.elements[idx]
+	case get_type(left) == HASH_OBJ:
+		index := index
+		hash_obj := left.variant.(Hash)
+		key, ok := hash_object(index)
+		if !ok do new_error("unusable as hash key: {}", get_type(index))
+		pair, ok2 := hash_obj.pairs[key]
+		if !ok2 do return Object{variant = NULL}
+		return pair.value
+	case:
+		return new_error("index operator not supported: {}", get_type(left))
+	}
+}
+
 apply_function :: proc(fn_obj: Object, args: []Object) -> Object {
 	fn_obj := fn_obj
-	fn, ok := fn_obj.variant.(Function)
-	if !ok {
+	#partial switch &v in fn_obj.variant {
+	case Function:
+		extended_env := extend_fn_env(&v, args)
+		res := eval(Node{v.body^}, extended_env)
+		if return_val, ret_ok := res.variant.(ReturnValue); ret_ok {
+			return return_val.value^
+		}
+		return res
+	case Builtin:
+		return v.fn(..args)
+	case:
 		return new_error("not a function: {}", get_type(&fn_obj))
 	}
-	extended_env := extend_fn_env(&fn, args)
-	res := eval(Node{fn.body^}, extended_env)
-	if return_val, ret_ok := res.variant.(ReturnValue); ret_ok {
-		return return_val.value^
-	}
-	return res
 }
 
 extend_fn_env :: proc(fn: ^Function, args: []Object) -> ^Environment {
@@ -304,16 +350,39 @@ extend_fn_env :: proc(fn: ^Function, args: []Object) -> ^Environment {
 		outer = fn.env,
 	}
 	append_elem(&fn.env.inners, &env)
-	log.debugf("param.value = {}", fn.parameters[:])
-	fmt.printfln("param.value = {}", fn.parameters[:])
+	// log.debugf("param.value = {}", fn.parameters[:])
+	// fmt.printfln("param.value = {}", fn.parameters[:])
 
 	for param, i in fn.parameters {
-		fmt.printfln("param.value = {}", param.value)
-		fmt.printfln("args[{}] = {}", i, args[i])
-		log.debugf("param.value = {}", param.value)
-		log.debugf("args[{}] = {}", i, args[i])
+		// fmt.printfln("param.value = {}", param.value)
+		// fmt.printfln("args[{}] = {}", i, args[i])
+		// log.debugf("param.value = {}", param.value)
+		// log.debugf("args[{}] = {}", i, args[i])
 		set(&env, param.value, args[i])
 	}
 	// log.debugf("param.value = {}", fn.env)
 	return new_clone(env)
+}
+
+eval_hash :: proc(h: ^HashLiteral, env: ^Environment) -> Object {
+	pairs: map[HashKey]HashPair
+
+	for &key_expr, i in h.keys {
+		val_expr := h.values[i]
+		key := eval(Node{key_expr}, env)
+		if v, ok := key.variant.(Error); ok {
+			return key
+		}
+		hashed, ok := hash_object(&key)
+		if !ok do return new_error("unusable as hash key: {}", get_type(&key))
+		value := eval(Node{val_expr}, env)
+		if v, ok := value.variant.(Error); ok {
+			return value
+		}
+		pairs[hashed] = HashPair {
+			key   = key,
+			value = value,
+		}
+	}
+	return Object{variant = Hash{pairs = pairs}}
 }

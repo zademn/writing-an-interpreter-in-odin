@@ -3,7 +3,6 @@ package main
 import "core:fmt"
 import "core:log"
 import "core:strconv"
-import "core:strings"
 
 
 // # Error messages
@@ -22,6 +21,7 @@ Precedence :: enum {
 	PRODUCT, // *
 	PREFIX, // -X or !X
 	CALL, // myFunction(X)
+	INDEX,
 }
 
 token_precedence :: proc(parser: ^Parser, token_type: TokenType) -> Precedence {
@@ -36,6 +36,8 @@ token_precedence :: proc(parser: ^Parser, token_type: TokenType) -> Precedence {
 		return Precedence.PRODUCT
 	case LPAREN:
 		return Precedence.CALL
+	case LBRACKET:
+		return Precedence.INDEX
 	case:
 		return Precedence.LOWEST
 	}
@@ -68,10 +70,13 @@ new_parser :: proc(lexer: ^Lexer) -> Parser {
 	parser.prefix_parse_fns[IF] = parse_if_expression
 	parser.prefix_parse_fns[FUNCTION] = parse_fn_literal
 	parser.prefix_parse_fns[STRING] = parse_string_literal
+	parser.prefix_parse_fns[LBRACKET] = parse_array_literal
+	parser.prefix_parse_fns[LBRACE] = parse_hash_literal
 
 	infix_keys := []TokenType{PLUS, MINUS, SLASH, ASTERISK, EQ, NOT_EQ, LT, GT}
 	for k in infix_keys do parser.infix_parse_fns[k] = parse_infix_expression
 	parser.infix_parse_fns[LPAREN] = parse_call_expression
+	parser.infix_parse_fns[LBRACKET] = parse_index_expression
 
 	parser_next_token(&parser)
 	parser_next_token(&parser)
@@ -251,41 +256,112 @@ parse_fn_literal :: proc(parser: ^Parser) -> Expression {
 	return Expression{lit}
 }
 
-parse_call_args :: proc(parser: ^Parser) -> (args: [dynamic]^Expression, err: string) {
-	// args := [dynamic]Expression{}
-	assert(parser.current_token.type == LPAREN)
-	if parser.peek_token.type == RPAREN {
-		// Eat ) when no args
+parse_expression_list :: proc(
+	parser: ^Parser,
+	end: TokenType,
+) -> (
+	list: [dynamic]^Expression,
+	err: string,
+) {
+	if parser.peek_token.type == end {
+		// Eat end token when no args
 		parser_next_token(parser)
-		return args, ""
+		return list, ""
 	}
+	// Eat first elem
 	parser_next_token(parser)
-	append_elem(&args, new_clone(parse_expression(parser, Precedence.LOWEST)))
+	append_elem(&list, new_clone(parse_expression(parser, Precedence.LOWEST)))
 
 	for parser.peek_token.type == COMMA {
 		// Eat comma and next arg
 		parser_next_token(parser)
 		parser_next_token(parser)
-		append_elem(&args, new_clone(parse_expression(parser, Precedence.LOWEST)))
+		append_elem(&list, new_clone(parse_expression(parser, Precedence.LOWEST)))
 	}
-	if msg, ok := expected_peek(parser, RPAREN); !ok do return args, msg
-	// Eat )
+	if msg, ok := expected_peek(parser, end); !ok do return list, msg
+	// Eat end token
 	parser_next_token(parser)
-	return args, ""
+	return list, ""
 }
+
 parse_call_expression :: proc(parser: ^Parser, fn: ^Expression) -> Expression {
 	assert(parser.current_token.type == LPAREN)
 	expr := CallExpression {
 		token = parser.current_token,
 		fn    = new_clone(fn^),
 	}
-	args, err := parse_call_args(parser)
+	args, err := parse_expression_list(parser, RPAREN)
 	expr.args = args
 	if err != "" do return Expression{ErrorExpr{err}}
 	return Expression{expr}
 }
 
 
+parse_array_literal :: proc(parser: ^Parser) -> Expression {
+	assert(parser.current_token.type == LBRACKET)
+	array := ArrayLiteral {
+		token = parser.current_token,
+	}
+	elements, err := parse_expression_list(parser, RBRACKET)
+	array.elements = elements
+	if err != "" do return Expression{ErrorExpr{err}}
+	return Expression{array}
+}
+
+
+parse_string_literal :: proc(parser: ^Parser) -> Expression {
+	return Expression {
+		StringLiteral{token = parser.current_token, value = parser.current_token.literal},
+	}
+}
+
+parse_hash_literal :: proc(parser: ^Parser) -> Expression {
+	h := HashLiteral {
+		token = parser.current_token,
+	}
+
+	for parser.peek_token.type != RBRACE {
+		// Eat key
+		parser_next_token(parser)
+		key := parse_expression(parser, Precedence.LOWEST)
+		if parser.peek_token.type != COLON {
+			return Expression{ErrorExpr{"no colon"}}
+		}
+		if msg, ok := expected_peek(parser, COLON); !ok do return Expression{ErrorExpr{msg}}
+		// Eat colon
+		parser_next_token(parser)
+		// Eat value
+		parser_next_token(parser)
+		value := parse_expression(parser, Precedence.LOWEST)
+		append(&h.keys, key)
+		append(&h.values, value)
+		// h.pairs[to_string(&key)] = value
+		if parser.peek_token.type != RBRACE {
+			if msg, ok := expected_peek(parser, COMMA); !ok do return Expression{ErrorExpr{msg}}
+			// Eat comma
+			parser_next_token(parser)
+		}
+	}
+
+	// Eat }
+	parser_next_token(parser)
+
+	return Expression{h}
+}
+
+parse_index_expression :: proc(parser: ^Parser, left: ^Expression) -> Expression {
+	exp := IndexExpression {
+		token = parser.current_token,
+		left  = new_clone(left^),
+	}
+	// parse [
+	parser_next_token(parser)
+	exp.index = new_clone(parse_expression(parser, Precedence.LOWEST))
+	if msg, ok := expected_peek(parser, RBRACKET); !ok do return Expression{ErrorExpr{msg}}
+	parser_next_token(parser)
+	return Expression{exp}
+
+}
 parse_expression :: proc(parser: ^Parser, precedence: Precedence) -> Expression {
 	// Section 2.7 for how this works.
 	prefix := parser.prefix_parse_fns[parser.current_token.type]
@@ -309,11 +385,6 @@ parse_expression :: proc(parser: ^Parser, precedence: Precedence) -> Expression 
 	return left_expr
 }
 
-parse_string_literal :: proc(parser: ^Parser) -> Expression {
-	return Expression {
-		StringLiteral{token = parser.current_token, value = parser.current_token.literal},
-	}
-}
 // ## Statement parsing
 
 parse_let_statement :: proc(parser: ^Parser) -> (stmt: LetStatement, err: bool) {

@@ -7,9 +7,7 @@ import "core:strings"
 PROMPT :: ">> "
 
 repl_start :: proc(inp: os.Handle, out: os.Handle) {
-	env := Environment {
-		store = make(map[string]Object),
-	}
+	env := Environment{}
 	defer delete_env(&env)
 	inputs: [dynamic]string
 	defer delete(inputs)
@@ -45,7 +43,7 @@ repl_start :: proc(inp: os.Handle, out: os.Handle) {
 		obj := eval(Node{program}, &env)
 		switch v in obj.variant {
 		case Empty:
-		case Integer, Boolean, Null, ReturnValue, Error, Function, String:
+		case Integer, Boolean, Null, ReturnValue, Error, Function, String, Builtin, Array, Hash:
 			fmt.printfln("Result: %v", inspect_object(&obj))
 		}
 	}
